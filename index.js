@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const fs = require('fs');
+const fs = require('fs/promises');
 const path = require('path');
 const yaml = require('yaml');
 const settings = require('./config/settings');
@@ -12,15 +12,9 @@ class UniversalBotEngine {
   }
 
   async connect() {
-    const cdpHttpUrl = settings.cdpEndpoint;
-
     try {
-      const response = await fetch(`${cdpHttpUrl}/json/version`);
-      const data = await response.json();
-      const wsUrl = data.webSocketDebuggerUrl;
-
-      this.browser = await chromium.connectOverCDP(wsUrl);
-      this.context = this.browser.contexts()[0] || await this.browser.newContext();
+      this.browser = await chromium.connectOverCDP('http://localhost:9222');
+      this.context = this.browser.contexts()[0];
       console.log('[Engine] Connected to browser via CDP');
     } catch (error) {
       console.error('[Engine] Failed to connect to browser:', error.message);
@@ -35,31 +29,42 @@ class UniversalBotEngine {
     }
   }
 
-  loadProviderConfig(providerName) {
+  async loadProviderConfig(providerName) {
     const configPath = path.join(__dirname, 'config', 'providers', `${providerName}.yaml`);
-    if (!fs.existsSync(configPath)) {
-      throw new Error(`Provider config not found: ${configPath}`);
-    }
-    const content = fs.readFileSync(configPath, 'utf8');
-    return yaml.parse(content);
+    return yaml.parse(await fs.readFile(configPath, 'utf8'));
   }
 
-  loadWorkflow(workflowPath) {
+  async loadWorkflow(workflowPath) {
     const indexPath = path.join(__dirname, 'workflows', workflowPath, 'index.yaml');
-    if (!fs.existsSync(indexPath)) {
-      throw new Error(`Workflow config not found: ${indexPath}`);
-    }
-    const content = fs.readFileSync(indexPath, 'utf8');
-    return yaml.parse(content);
+    return yaml.parse(await fs.readFile(indexPath, 'utf8'));
   }
 
-  resultExists(workflowName, providerName) {
-    const resultPath = path.join(__dirname, 'workflows', workflowName, 'results', `${providerName}.md`);
-    return fs.existsSync(resultPath);
+  async ensureResultsDir(workflowName) {
+    const resultsDir = path.join(__dirname, 'workflows', workflowName, 'results');
+    try {
+      await fs.mkdir(resultsDir, { recursive: true });
+    } catch (error) {}
+    return resultsDir;
+  }
+
+  async isWorkflowComplete(workflowName, providerName) {
+    const donePath = path.join(__dirname, 'workflows', workflowName, 'results', `${providerName}.done`);
+    try {
+      await fs.access(donePath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async markWorkflowComplete(workflowName, providerName) {
+    const resultsDir = await this.ensureResultsDir(workflowName);
+    const donePath = path.join(resultsDir, `${providerName}.done`);
+    await fs.writeFile(donePath, '');
   }
 
   async processAction(action, botPage, workflowName, providerName) {
-    const { action: actionType, input, before_text, after_text } = action;
+    const { action: actionType, input } = action;
 
     switch (actionType) {
       case 'send_message':
@@ -69,8 +74,8 @@ class UniversalBotEngine {
         await botPage.save_response(
           workflowName,
           providerName,
-          before_text || '### Response\n\n',
-          after_text || '\n---\n'
+          action.before_text,
+          action.after_text
         );
         break;
       case 'edit_message':
@@ -84,65 +89,38 @@ class UniversalBotEngine {
     }
   }
 
-  async runWorkflow(workflowName) {
-    console.log(`\n[Engine] Processing workflow: ${workflowName}`);
+  async runProvider(workflowName, providerName, steps) {
+    if (await this.isWorkflowComplete(workflowName, providerName)) {
+      console.log(`[Engine] Skipping ${providerName}, workflow already completed`);
+      return;
+    }
 
-    const workflow = this.loadWorkflow(workflowName);
-    const providers = workflow.providers || [];
-    const steps = workflow.steps || [];
+    const providerConfig = await this.loadProviderConfig(providerName);
+    const page = await this.context.newPage();
 
-    for (const providerName of providers) {
-      if (this.resultExists(workflowName, providerName)) {
-        console.log(`[Engine] Skipping ${providerName}, result already exists`);
-        continue;
+    try {
+      console.log(`[Engine] Opening new tab for ${providerName}`);
+      await page.goto(providerConfig.url, { waitUntil: 'domcontentloaded' });
+      console.log(`[Engine] Page loaded: ${providerConfig.url}`);
+
+      const botPage = new DynamicBotPage(page, providerConfig);
+
+      for (const step of steps) {
+        console.log(`[Engine] Executing: ${step.action}`);
+        await this.processAction(step, botPage, workflowName, providerName);
       }
 
-      console.log(`[Engine] Starting provider: ${providerName}`);
+      await this.markWorkflowComplete(workflowName, providerName);
+      console.log(`[Engine] Completed provider: ${providerName}`);
 
-      let page = null;
-      let retries = 0;
-
-      while (retries < settings.retryAttempts) {
-        try {
-          const providerConfig = this.loadProviderConfig(providerName);
-
-          page = await this.context.newPage();
-          console.log(`[Engine] Opening new tab for ${providerName}`);
-          await page.goto(providerConfig.url, { waitUntil: 'networkidle', timeout: settings.navigationTimeout });
-          console.log(`[Engine] Page loaded: ${providerConfig.url}`);
-
-          const botPage = new DynamicBotPage(page, providerConfig);
-
-          for (const step of steps) {
-            console.log(`[Engine] Executing: ${step.action}`);
-            await this.processAction(step, botPage, workflowName, providerName);
-          }
-
-          await page.close();
-          console.log(`[Engine] Completed provider: ${providerName}`);
-          break;
-
-        } catch (error) {
-          console.error(`[Engine] Error on ${providerName} (attempt ${retries + 1}):`, error.message);
-          if (page) {
-            try {
-              await page.close();
-            } catch (e) {}
-          }
-          retries++;
-          if (retries >= settings.retryAttempts) {
-            console.error(`[Engine] Max retries reached for ${providerName}, moving on`);
-          } else {
-            await new Promise(resolve => setTimeout(resolve, settings.retryDelay));
-          }
-        }
-      }
+    } finally {
+      await page.close();
     }
   }
 
   async scanWorkflows() {
     const workflowsDir = path.join(__dirname, 'workflows');
-    const entries = fs.readdirSync(workflowsDir, { withFileTypes: true });
+    const entries = await fs.readdir(workflowsDir, { withFileTypes: true });
     const workflowFolders = entries
       .filter(e => e.isDirectory())
       .map(e => e.name)
@@ -150,6 +128,18 @@ class UniversalBotEngine {
 
     console.log(`[Engine] Found ${workflowFolders.length} workflow(s): ${workflowFolders.join(', ')}`);
     return workflowFolders;
+  }
+
+  async runWorkflow(workflowName) {
+    console.log(`\n[Engine] Processing workflow: ${workflowName}`);
+
+    const workflow = await this.loadWorkflow(workflowName);
+    const providers = workflow.providers || [];
+    const steps = workflow.steps || [];
+
+    for (const providerName of providers) {
+      await this.runProvider(workflowName, providerName, steps);
+    }
   }
 
   async run() {
