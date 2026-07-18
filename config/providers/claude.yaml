@@ -1,0 +1,8 @@
+url: "https://claude.ai"
+selectors:
+  chat_input: "textarea[placeholder*='Message']"
+  send_button: "button[aria-label='Send']"
+  user_message_block: "[data-message-author-type='user']"
+  edit_button: "[aria-label='Edit']"
+  response_block: "[data-message-author-type='assistant']"
+  is_generating_indicator: "[aria-label='Stop generating']"

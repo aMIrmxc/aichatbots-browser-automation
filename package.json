@@ -1,0 +1,17 @@
+{
+  "name": "universal-browser-automation-engine",
+  "version": "1.0.0",
+  "description": "Data-driven universal browser automation engine using Playwright",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node index.js"
+  },
+  "dependencies": {
+    "playwright": "^1.40.0",
+    "yaml": "^2.3.4"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

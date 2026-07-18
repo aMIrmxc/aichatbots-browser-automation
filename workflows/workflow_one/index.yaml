@@ -1,0 +1,15 @@
+providers:
+  - chatgpt
+  - claude
+steps:
+  - action: send_message
+    input: "Act as an SEO expert."
+  - action: send_message
+    input: "What is the best laptop?"
+  - action: save_response
+    before_text: "### Response 1\n"
+    after_text: "\n---\n"
+  - action: edit_message
+    input: "What is the best tablet?"
+  - action: save_response
+  - action: new_chat

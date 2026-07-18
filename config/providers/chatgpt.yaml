@@ -1,0 +1,8 @@
+url: "https://chatgpt.com"
+selectors:
+  chat_input: "#prompt-textarea"
+  send_button: "[data-testid='send-button']"
+  user_message_block: "[data-message-author-role='user']"
+  edit_button: "button.edit-btn"
+  response_block: "[data-message-author-role='assistant']"
+  is_generating_indicator: "button[aria-label='Stop generating']"
