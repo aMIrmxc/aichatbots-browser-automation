@@ -1,17 +1,17 @@
 providers:
-  - chatgpt
+  - claude
 steps:
   - action: send_message
     input: "hello?"
   - action: send_message
     input: "how are u?"
   - action: save_response
-    before_text: "### Response 11\n"
+    before_text: "### Response 1\n"
     after_text: "\n---\n"
   - action: send_message
     input: "who are u?"
   - action: save_response
-    before_text: "### Response ۲۲\n"
+    before_text: "### Response 2\n"
     after_text: "\n---\n"
 
 

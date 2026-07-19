@@ -1,9 +1,10 @@
 providers:
   - chatgpt
+  - claude
 steps:
   - action: send_message
     input: "Explain quantum computing in simple terms."
   - action: save_response
-  - action: send_message
+  - action: edit_message
     input: "What are qubits?"
   - action: save_response
