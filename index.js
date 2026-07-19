@@ -5,6 +5,9 @@ const yaml = require('yaml');
 const settings = require('./config/settings');
 const DynamicBotPage = require('./core/DynamicBotPage');
 
+// تابع کمکی برای ایجاد توقف (تایمر)
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 class UniversalBotEngine {
   constructor() {
     this.browser = null;
@@ -64,28 +67,54 @@ class UniversalBotEngine {
   }
 
   async processAction(action, botPage, workflowName, providerName) {
-    const { action: actionType, input } = action;
+    const { action: actionType, input, before_text, after_text } = action;
 
-    switch (actionType) {
-      case 'send_message':
-        await botPage.send_message(input);
-        break;
-      case 'save_response':
-        await botPage.save_response(
-          workflowName,
-          providerName,
-          action.before_text,
-          action.after_text
-        );
-        break;
-      case 'edit_message':
-        await botPage.edit_message(input);
-        break;
-      case 'new_chat':
-        await botPage.new_chat();
-        break;
-      default:
-        console.warn(`[Engine] Unknown action: ${actionType}`);
+    if (actionType === 'send_message') {
+      await botPage.send_message(input);
+    } 
+    else if (actionType === 'save_response') {
+      await botPage.save_response(workflowName, providerName, before_text, after_text);
+    } 
+    else if (actionType.startsWith('edit_message')) {
+      let offset = 0; 
+      const match = actionType.match(/^edit_message_(\d+)$/);
+      if (match) {
+        offset = parseInt(match[1], 10);
+      }
+      await botPage.edit_message(input, offset);
+    } 
+    else if (actionType === 'new_chat') {
+      await botPage.new_chat();
+    } 
+    else {
+      console.warn(`[Engine] Unknown action: ${actionType}`);
+    }
+  }
+
+  // ---------------------------------------------------------
+  // متد جدید: اجرای اکشن همراه با 3 بار تلاش مجدد و 5 ثانیه صبر
+  // ---------------------------------------------------------
+  async processActionWithRetry(action, botPage, workflowName, providerName) {
+    const maxRetries = 3;
+    const retryDelay = 5000; // 5 ثانیه
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        // تلاش برای اجرای اکشن
+        await this.processAction(action, botPage, workflowName, providerName);
+        return; // اگر موفق بود، از حلقه خارج شو
+        
+      } catch (error) {
+        console.warn(`[Engine] ⚠️ Action '${action.action}' failed (Attempt ${attempt}/${maxRetries}). Error: ${error.message}`);
+        
+        if (attempt === maxRetries) {
+          // اگر بار سوم هم شکست خورد، خطا را پرتاب کن تا کل این پروایدر لغو شود
+          throw new Error(`Action '${action.action}' failed permanently after ${maxRetries} attempts.`);
+        }
+        
+        console.log(`[Engine] ⏳ Waiting 5 seconds before retrying...`);
+        await delay(retryDelay); // 5 ثانیه صبر کن
+      }
     }
   }
 
@@ -97,24 +126,34 @@ class UniversalBotEngine {
 
     const providerConfig = await this.loadProviderConfig(providerName);
     const page = await this.context.newPage();
+    let botPage = null;
 
     try {
       console.log(`[Engine] Opening new tab for ${providerName}`);
       await page.goto(providerConfig.url, { waitUntil: 'domcontentloaded' });
       console.log(`[Engine] Page loaded: ${providerConfig.url}`);
 
-      const botPage = new DynamicBotPage(page, providerConfig);
+      botPage = new DynamicBotPage(page, providerConfig);
 
       for (const step of steps) {
         console.log(`[Engine] Executing: ${step.action}`);
-        await this.processAction(step, botPage, workflowName, providerName);
+        // استفاده از متد جدید که دارای Retry است
+        await this.processActionWithRetry(step, botPage, workflowName, providerName);
       }
 
+      // این فایل فقط در صورتی ساخته می‌شود که تمام مراحل با موفقیت تمام شده باشند
       await this.markWorkflowComplete(workflowName, providerName);
       console.log(`[Engine] Completed provider: ${providerName}`);
 
     } finally {
-      await page.close();
+      // طبق درخواست شما: تب مرورگر باز می‌ماند (کامنت شده است)
+      /*
+      if (botPage && botPage.page) {
+        await botPage.page.close().catch(() => {});
+      } else {
+        await page.close().catch(() => {});
+      }
+      */
     }
   }
 
@@ -138,7 +177,13 @@ class UniversalBotEngine {
     const steps = workflow.steps || [];
 
     for (const providerName of providers) {
-      await this.runProvider(workflowName, providerName, steps);
+      try {
+        await this.runProvider(workflowName, providerName, steps);
+      } catch (error) {
+        // اگر اکشنی بعد از 3 بار تست با خطا مواجه شود، اینجا کنترل می‌شود
+        // پروایدر فعلی متوقف می‌شود و حلقه سراغ پروایدر بعدی می‌رود
+        console.error(`[Engine] ❌ Skipping to next provider. Reason: ${error.message}`);
+      }
     }
   }
 
