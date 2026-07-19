@@ -3,6 +3,7 @@ selectors:
   chat_input: "#prompt-textarea"
   send_button: "[data-testid='send-button']"
   user_message_block: "[data-message-author-role='user']"
-  edit_button: "button.edit-btn"
+  edit_button: "button[aria-label='Edit message']"
+  copy_button: "button[aria-label='Copy response']"
   response_block: "[data-message-author-role='assistant']"
   is_generating_indicator: "button[aria-label='Stop generating']"

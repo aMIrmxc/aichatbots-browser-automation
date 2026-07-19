@@ -1,15 +1,17 @@
 providers:
   - chatgpt
-  - claude
 steps:
   - action: send_message
-    input: "Act as an SEO expert."
+    input: "hello?"
   - action: send_message
-    input: "What is the best laptop?"
+    input: "how are u?"
   - action: save_response
-    before_text: "### Response 1\n"
+    before_text: "### Response 11\n"
     after_text: "\n---\n"
-  - action: edit_message
-    input: "What is the best tablet?"
+  - action: send_message
+    input: "who are u?"
   - action: save_response
-  - action: new_chat
+    before_text: "### Response ۲۲\n"
+    after_text: "\n---\n"
+
+

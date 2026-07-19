@@ -1,48 +1,63 @@
-const { chromium } = require('playwright');
-const fs = require('fs/promises');
-const path = require('path');
-const yaml = require('yaml');
-const settings = require('./config/settings');
-const DynamicBotPage = require('./core/DynamicBotPage');
+import { chromium, Browser, BrowserContext } from 'playwright';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import * as yaml from 'yaml';
+import DynamicBotPage, { ProviderConfig } from './core/DynamicBotPage';
 
-// تابع کمکی برای ایجاد توقف (تایمر)
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// --- NEW: Import settings ---
+import settings from './config/settings';
+
+interface ActionStep {
+  action: string;
+  input?: string;
+  before_text?: string;
+  after_text?: string;
+}
+
+interface WorkflowConfig {
+  providers: string[];
+  steps: ActionStep[];
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class UniversalBotEngine {
-  constructor() {
-    this.browser = null;
-    this.context = null;
-  }
+  private browser: Browser | null = null;
+  private context: BrowserContext | null = null;
 
-  async connect() {
+  async connect(): Promise<void> {
     try {
-      this.browser = await chromium.connectOverCDP('http://localhost:9222');
+      // --- CHANGED: Use endpoint from settings ---
+      this.browser = await chromium.connectOverCDP(settings.cdpEndpoint);
       this.context = this.browser.contexts()[0];
-      console.log('[Engine] Connected to browser via CDP');
-    } catch (error) {
+      console.log(`[Engine] Connected to browser via CDP at ${settings.cdpEndpoint}`);
+    } catch (error: any) {
       console.error('[Engine] Failed to connect to browser:', error.message);
       throw error;
     }
   }
 
-  async disconnect() {
+  async disconnect(): Promise<void> {
     if (this.browser) {
-      await this.browser.close();
+      // Note: We don't close the actual browser here when using CDP, we just disconnect.
+      await this.browser.close(); 
       console.log('[Engine] Disconnected from browser');
     }
   }
 
-  async loadProviderConfig(providerName) {
+  async loadProviderConfig(providerName: string): Promise<ProviderConfig> {
     const configPath = path.join(__dirname, 'config', 'providers', `${providerName}.yaml`);
-    return yaml.parse(await fs.readFile(configPath, 'utf8'));
+    const fileContent = await fs.readFile(configPath, 'utf8');
+    return yaml.parse(fileContent);
   }
 
-  async loadWorkflow(workflowPath) {
+  async loadWorkflow(workflowPath: string): Promise<WorkflowConfig> {
     const indexPath = path.join(__dirname, 'workflows', workflowPath, 'index.yaml');
-    return yaml.parse(await fs.readFile(indexPath, 'utf8'));
+    const fileContent = await fs.readFile(indexPath, 'utf8');
+    return yaml.parse(fileContent);
   }
 
-  async ensureResultsDir(workflowName) {
+  async ensureResultsDir(workflowName: string): Promise<string> {
     const resultsDir = path.join(__dirname, 'workflows', workflowName, 'results');
     try {
       await fs.mkdir(resultsDir, { recursive: true });
@@ -50,7 +65,7 @@ class UniversalBotEngine {
     return resultsDir;
   }
 
-  async isWorkflowComplete(workflowName, providerName) {
+  async isWorkflowComplete(workflowName: string, providerName: string): Promise<boolean> {
     const donePath = path.join(__dirname, 'workflows', workflowName, 'results', `${providerName}.done`);
     try {
       await fs.access(donePath);
@@ -60,14 +75,14 @@ class UniversalBotEngine {
     }
   }
 
-  async markWorkflowComplete(workflowName, providerName) {
+  async markWorkflowComplete(workflowName: string, providerName: string): Promise<void> {
     const resultsDir = await this.ensureResultsDir(workflowName);
     const donePath = path.join(resultsDir, `${providerName}.done`);
     await fs.writeFile(donePath, '');
   }
 
-  async processAction(action, botPage, workflowName, providerName) {
-    const { action: actionType, input, before_text, after_text } = action;
+  async processAction(action: ActionStep, botPage: DynamicBotPage, workflowName: string, providerName: string): Promise<void> {
+    const { action: actionType, input = "", before_text = "", after_text = "" } = action;
 
     if (actionType === 'send_message') {
       await botPage.send_message(input);
@@ -91,42 +106,42 @@ class UniversalBotEngine {
     }
   }
 
-  // ---------------------------------------------------------
-  // متد جدید: اجرای اکشن همراه با 3 بار تلاش مجدد و 5 ثانیه صبر
-  // ---------------------------------------------------------
-  async processActionWithRetry(action, botPage, workflowName, providerName) {
-    const maxRetries = 3;
-    const retryDelay = 5000; // 5 ثانیه
+  async processActionWithRetry(action: ActionStep, botPage: DynamicBotPage, workflowName: string, providerName: string): Promise<void> {
+    // --- CHANGED: Use retry limits from settings ---
+    const maxRetries = settings.retryAttempts;
+    const retryDelay = settings.retryDelay; 
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        // تلاش برای اجرای اکشن
         await this.processAction(action, botPage, workflowName, providerName);
-        return; // اگر موفق بود، از حلقه خارج شو
+        return; 
         
-      } catch (error) {
+      } catch (error: any) {
         console.warn(`[Engine] ⚠️ Action '${action.action}' failed (Attempt ${attempt}/${maxRetries}). Error: ${error.message}`);
         
         if (attempt === maxRetries) {
-          // اگر بار سوم هم شکست خورد، خطا را پرتاب کن تا کل این پروایدر لغو شود
           throw new Error(`Action '${action.action}' failed permanently after ${maxRetries} attempts.`);
         }
         
-        console.log(`[Engine] ⏳ Waiting 5 seconds before retrying...`);
-        await delay(retryDelay); // 5 ثانیه صبر کن
+        console.log(`[Engine] ⏳ Waiting ${retryDelay / 1000} seconds before retrying...`);
+        await delay(retryDelay);
       }
     }
   }
 
-  async runProvider(workflowName, providerName, steps) {
+  async runProvider(workflowName: string, providerName: string, steps: ActionStep[]): Promise<void> {
     if (await this.isWorkflowComplete(workflowName, providerName)) {
       console.log(`[Engine] Skipping ${providerName}, workflow already completed`);
       return;
     }
 
+    if (!this.context) {
+        throw new Error("Browser context is not initialized.");
+    }
+
     const providerConfig = await this.loadProviderConfig(providerName);
     const page = await this.context.newPage();
-    let botPage = null;
+    let botPage: DynamicBotPage | null = null;
 
     try {
       console.log(`[Engine] Opening new tab for ${providerName}`);
@@ -137,27 +152,29 @@ class UniversalBotEngine {
 
       for (const step of steps) {
         console.log(`[Engine] Executing: ${step.action}`);
-        // استفاده از متد جدید که دارای Retry است
         await this.processActionWithRetry(step, botPage, workflowName, providerName);
       }
 
-      // این فایل فقط در صورتی ساخته می‌شود که تمام مراحل با موفقیت تمام شده باشند
       await this.markWorkflowComplete(workflowName, providerName);
       console.log(`[Engine] Completed provider: ${providerName}`);
 
     } finally {
-      // طبق درخواست شما: تب مرورگر باز می‌ماند (کامنت شده است)
-      /*
-      if (botPage && botPage.page) {
-        await botPage.page.close().catch(() => {});
+      // --- CHANGED: Handle tab closing based on keep_tabs_open setting ---
+      if (!settings.keep_tabs_open) {
+        console.log(`[Engine] Closing tab for ${providerName}...`);
+        // Use botPage.page if available (because new_chat might have updated it), otherwise original page
+        if (botPage && botPage.page && !botPage.page.isClosed()) {
+          await botPage.page.close().catch(() => {});
+        } else if (!page.isClosed()) {
+          await page.close().catch(() => {});
+        }
       } else {
-        await page.close().catch(() => {});
+        console.log(`[Engine] Leaving tab open for ${providerName} (keep_tabs_open is true)`);
       }
-      */
     }
   }
 
-  async scanWorkflows() {
+  async scanWorkflows(): Promise<string[]> {
     const workflowsDir = path.join(__dirname, 'workflows');
     const entries = await fs.readdir(workflowsDir, { withFileTypes: true });
     const workflowFolders = entries
@@ -169,7 +186,7 @@ class UniversalBotEngine {
     return workflowFolders;
   }
 
-  async runWorkflow(workflowName) {
+  async runWorkflow(workflowName: string): Promise<void> {
     console.log(`\n[Engine] Processing workflow: ${workflowName}`);
 
     const workflow = await this.loadWorkflow(workflowName);
@@ -179,15 +196,13 @@ class UniversalBotEngine {
     for (const providerName of providers) {
       try {
         await this.runProvider(workflowName, providerName, steps);
-      } catch (error) {
-        // اگر اکشنی بعد از 3 بار تست با خطا مواجه شود، اینجا کنترل می‌شود
-        // پروایدر فعلی متوقف می‌شود و حلقه سراغ پروایدر بعدی می‌رود
+      } catch (error: any) {
         console.error(`[Engine] ❌ Skipping to next provider. Reason: ${error.message}`);
       }
     }
   }
 
-  async run() {
+  async run(): Promise<void> {
     try {
       await this.connect();
       const workflows = await this.scanWorkflows();
