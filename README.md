@@ -1,11 +1,16 @@
 
 # 🤖 Universal AI Chatbot Automation Engine
 
-![logo](image.png)
+<p align="center">
+  <img src="logo.png" alt="Logo" width="400">
+</p>
 
-A fully agnostic, data-driven Node.js & Playwright engine designed to automate interactions with **any** AI chatbot (ChatGPT, Claude, Gemini, etc.) based entirely on YAML configurations. 
+<p align="center">
+  A fully agnostic, data-driven Node.js & Playwright engine designed to automate interactions with
+  <strong>any</strong> AI chatbot (ChatGPT, Claude, Gemini, etc.) based entirely on YAML configurations.
+</p>
 
-To bypass strict anti-bot measures (like Cloudflare or CAPTCHAs), this engine **does not launch a new automated browser**. Instead, it connects to your existing, manually opened Chromium browser via the Chrome DevTools Protocol (CDP).
+---
 
 ## ✨ Features
 
@@ -17,7 +22,9 @@ To bypass strict anti-bot measures (like Cloudflare or CAPTCHAs), this engine **
 - **Resilient Execution:** Built-in auto-retry logic (3 attempts, 5-second delays) for network hiccups or slow page loads. Gracefully skips to the next provider on hard failures.
 - **Auto Tab Management:** Opens new tabs dynamically. *Note: Tabs are configured to stay open after completion for manual review.*
 
----
+
+
+
 
 ## 📦 Prerequisites
 
@@ -28,7 +35,9 @@ To bypass strict anti-bot measures (like Cloudflare or CAPTCHAs), this engine **
 npm install playwright yaml
 ```
 
----
+
+
+
 
 ## 🚀 Step 1: Starting the Browser (Crucial)
 
@@ -51,7 +60,9 @@ chromium --remote-debugging-port=9222
 
 *Note: Make sure you log into your AI accounts (ChatGPT, Claude) manually in this browser before running the script!*
 
----
+
+
+
 
 ## 📂 Step 2: Project Structure
 
@@ -73,25 +84,80 @@ project_root/
 └── package.json
 ```
 
----
 
-## ⚙️ Step 3: Configuration Guide
 
-### 1. Provider Configs (`config/providers/chatgpt.yaml`)
-This file teaches the engine how to "see" the specific AI provider like chatgpt.com.
 
-```yaml
-url: "https://chatgpt.com"
-selectors:
-  chat_input: "#prompt-textarea"
-  send_button: "[data-testid='send-button']"
-  user_message_block: "[data-message-author-role='user']"
-  edit_button: "button.edit-btn" # The edit icon next to prompts
-  copy_button: "button[aria-label='Copy']" # The copy icon under responses
-  is_generating_indicator: "button[aria-label='Stop generating']"
+
+## ⚙️ Configuration (`config/settings.ts`)
+
+The `settings.ts` file is the central configuration hub for the automation engine. It controls browser connection, tab management, and error handling behaviors.
+
+Create or edit `config/settings.ts` with the following structure:
+
+```typescript
+// config/settings.ts
+export default {
+  // CDP (Chrome DevTools Protocol) endpoint to connect to an existing browser instance
+  // Example: Run chrome with `--remote-debugging-port=9222`
+  cdpEndpoint: 'http://127.0.0.1:9222',
+
+  // Retry mechanism for resilient automation
+  retryAttempts: 3,        // Number of times to retry a failed action
+  retryDelay: 2000,        // Delay between retries in milliseconds
+
+  // Tab Management
+  use_existing_tabs: true, // If true, the engine searches for an already open tab of the provider instead of opening a new one
+  keep_tabs_open: false    // If true, prevents tabs from closing after a workflow finishes or when starting a `new_chat`
+};
 ```
 
-### 2. Workflow Configs (`workflows/my_workflow/index.yaml`)
+### 🧠 AI Providers (`config/providers/`)
+
+This engine is completely **Data-Driven**. Instead of hardcoding logic for each AI bot, we use YAML configuration files to define how Playwright should interact with any web-based LLM.
+
+Currently supported out-of-the-box (or easily configurable):
+`ChatGPT`, `Claude`, `Gemini`, `DeepSeek`, `Qwen`, `ZAI` (and you can add any other!).
+
+To add or modify a provider, create a YAML file in `config/providers/` (e.g., `deepseek.yaml`).
+
+#### Provider YAML Structure
+
+Every provider requires a `url` and a `selectors` object. Here is an example of what a provider file looks like:
+
+```yaml
+# config/providers/deepseek.yaml
+url: "https://chat.deepseek.com"
+selectors:
+  # The locator for the loading/generating animation or "Stop" button.
+  # The engine waits for this to DISAPPEAR to know the AI is done typing.
+  is_generating_indicator: "div.animate-pulse" 
+  
+  # The main textarea where the prompt is typed
+  chat_input: "textarea#chat-input"
+  
+  # The button to submit the prompt
+  send_button: "button[aria-label='Send']"
+  
+  # The button to copy the AI's response to the clipboard
+  copy_button: "button.copy-response-btn"
+  
+  # The button to edit the user's previous prompt
+  edit_button: "button.edit-prompt-btn"
+```
+
+#### How Selectors Work:
+*   **`is_generating_indicator`:** **(Crucial)** This is the secret sauce for stable automation. The engine waits for this element to appear and then *disappear* before proceeding to the next step. It represents the "Stop generating" button or a loading spinner.
+*   **`chat_input` & `send_button`:** Used by the `send_message` action.
+*   **`copy_button`:** Used by the `save_response` action. The engine always interacts with the *last* copy button on the page (the latest response) and reads the clipboard.
+*   **`edit_button`:** Used by the `edit_message_X` action (where X is the offset from the last message).
+
+> **💡 Tip for adding new providers (like Qwen or ZAI):**
+> Simply open the bot in your browser, use Inspect Element (F12) to find the unique CSS selectors for the chat box, send button, copy button, and generating state, and paste them into a new `[provider_name].yaml` file. No code changes required!
+
+
+
+
+## Workflow Configs (`workflows/my_workflow/index.yaml`)
 This file tells the engine what to *do*. It will run these steps sequentially for every provider listed.
 
 ```yaml
@@ -109,7 +175,7 @@ steps:
     before_text: "### Poem Output\n\n"
     after_text: "\n---\n"
   
-  - action: edit_message_1     # Edits the FIRST message ("Act as an expert...")
+  - action: edit_message
     input: "Act as a grumpy copywriter."
 
   - action: send_message
@@ -120,9 +186,8 @@ steps:
     after_text: "\n---\n"
 ```
 
----
 
-## 📖 Action Reference
+### 📖 Action Reference
 
 You can use the following commands under `action:` in your workflow steps:
 
@@ -134,7 +199,9 @@ You can use the following commands under `action:` in your workflow steps:
 | `edit_message_<N>` | Edits older messages. `edit_message_1` edits the 2nd-to-last message. `edit_message_2` edits the 3rd-to-last, etc. |
 | `new_chat` | Opens a fresh tab and navigates back to the provider's base URL, ensuring a clean slate. |
 
----
+
+
+
 
 ## ▶️ Running the Engine
 

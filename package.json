@@ -1,8 +1,20 @@
 {
-  "name": "universal-browser-automation-engine",
+  "name": "aichatbots-browser-automation",
   "version": "1.0.0",
-  "description": "Data-driven universal browser automation engine using Playwright",
-  "main": "index.js",
+  "description": "Data-driven universal browser aichatbots automation engine using Playwright",
+  "main": "index.ts",
+  "keywords": [
+    "playwright",
+    "automation",
+    "chatgpt",
+    "claude",
+    "deepseek",
+    "gemini",
+    "llm",
+    "browser-automation"
+  ],
+  "author": "amirmxc",
+  "license": "MIT",  
   "scripts": {
     "start": "npx tsx index.ts"
   },

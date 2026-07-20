@@ -6,11 +6,26 @@ node_modules/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+dist/
 
+# Results & Logs
 results
 workflow_edit
 workflow_test
 
+
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+
+
 aistudio.yaml
 arena.yaml
 copilot.yaml
+
+
+about.md
