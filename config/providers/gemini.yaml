@@ -1,0 +1,13 @@
+url: "https://gemini.google.com"
+selectors:
+  chat_input: 'rich-textarea .ql-editor[contenteditable="true"]'
+  send_button: '[data-test-id="send-button-container"] button'
+  # send_button: 'button[aria-label="Send message"]'
+  edit_button: '[data-test-id="prompt-edit-button"] button'
+  # edit_button: '[data-test-id="prompt-edit-button"]'
+  # edit_button: 'button:has(mat-icon[data-mat-icon-name="edit"])'
+  copy_button: 'gem-icon-button[gemtooltip="Copy response"] button'
+  # copy_button: '[data-test-id="prompt-copy-button"] button'
+  is_generating_indicator: 'button:has(mat-icon[data-mat-icon-name="stop"])'
+  # is_generating_indicator: 'button[aria-label="Stop response"]'
+  # is_generating_indicator: '[data-test-id="send-button-container"] gem-icon-button.stop'

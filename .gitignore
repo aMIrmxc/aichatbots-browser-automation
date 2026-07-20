@@ -8,3 +8,9 @@ node_modules/
 /playwright/.auth/
 
 results
+workflow_edit
+workflow_test
+
+aistudio.yaml
+arena.yaml
+copilot.yaml

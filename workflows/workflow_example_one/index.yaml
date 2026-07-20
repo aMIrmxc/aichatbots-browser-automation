@@ -1,4 +1,5 @@
 providers:
+  - chatgpt
   - claude
 steps:
   - action: send_message

@@ -165,7 +165,7 @@ class DynamicBotPage {
     // در هر دو حالت، یک تب کاملاً جدید باز می‌شود
     console.log(`[BotPage] Opening a new tab for new chat: ${url}`);
     const newPage = await context.newPage();
-    await newPage.goto(url, { waitUntil: "networkidle", timeout: 60000 });
+    await newPage.goto(url, { waitUntil: "networkidle", timeout: 90000 });
     
     // آپدیت کردن رفرنس صفحه تا اکشن‌های بعدی روی این تب جدید اعمال شوند
     this.page = newPage;

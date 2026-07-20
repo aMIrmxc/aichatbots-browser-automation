@@ -1,0 +1,13 @@
+# config/providers/zai.yaml
+url: "https://chat.z.ai/"
+
+selectors:
+  is_generating_indicator: "#stop-generating-button, button[aria-label*='Stop'], .cursor-blink"
+  
+  chat_input: "textarea#chat-input, textarea"
+  
+  send_button: "#send-message-button, button[aria-label*='Send message']"
+  
+  copy_button: "button.copy-response-button"
+  
+  edit_button: "button.edit-user-message-button"

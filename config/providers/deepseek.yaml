@@ -1,0 +1,13 @@
+url: "https://chat.deepseek.com/"
+selectors:
+  chat_input: "textarea"
+  
+  send_button: "div[role='button'].ds-button--primary.ds-button--circle"
+  # send_button: "div[role='button']:has(svg) >> visible=true"
+  
+  is_generating_indicator: "text='Stop generating'"
+  
+  copy_button: "div[role='button']:has(svg path[d^='M6.14929'])"
+  
+  edit_button: "div[role='button']:has(svg path[d^='M9.94076'])"
+  # edit_button: "div.ds-flex > div[role='button']:nth-child(2)"

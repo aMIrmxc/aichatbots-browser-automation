@@ -1,8 +1,8 @@
 url: "https://claude.ai"
 selectors:
-  chat_input: "textarea[placeholder*='Message']"
-  send_button: "button[aria-label='Send']"
-  user_message_block: "[data-message-author-type='user']"
-  edit_button: "[aria-label='Edit']"
-  response_block: "[data-message-author-type='assistant']"
-  is_generating_indicator: "[aria-label='Stop generating']"
+  chat_input: "[data-testid='chat-input']"
+  send_button: "button[aria-label='Send message']"
+  copy_button: 'div[role="article"]:has(.font-claude-response) button[data-testid="action-bar-copy"]'
+  edit_button: "div[role='article']:has([data-user-message-bubble='true']) button[data-testid='action-bar-edit']"
+  is_generating_indicator: "button[aria-label='Stop response']"
+  

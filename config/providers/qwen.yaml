@@ -1,0 +1,13 @@
+url: "https://chat.qwen.ai/"
+selectors:
+  is_generating_indicator: "[aria-label*='Stop']"
+  
+  chat_input: "textarea"
+  
+  send_button: "[aria-label='Send']"
+  
+  copy_button: "div[aria-label='Copy']"
+  
+  edit_button: "div[aria-label='Edit']"
+  
+  response_block: ".chat-response-message"
