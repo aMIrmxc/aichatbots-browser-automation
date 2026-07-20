@@ -2,6 +2,8 @@ import { Page } from 'playwright';
 import * as fs from 'fs';
 import * as path from 'path';
 
+import settings from '../config/settings';
+
 // --- TypeScript Interfaces ---
 export interface Selectors {
   is_generating_indicator: string;
@@ -54,7 +56,7 @@ class DynamicBotPage {
     }
 
     const inputLocator = this.page.locator(this.selectors.chat_input);
-    await inputLocator.waitFor({ state: "visible", timeout: 30000 });
+    await inputLocator.waitFor({ state: "visible", timeout: 90000 });
     await inputLocator.fill(input);
 
     const sendBtn = this.page.locator(this.selectors.send_button);
@@ -152,12 +154,20 @@ class DynamicBotPage {
     const context = currentPage.context();
     const url = this.config.url;
 
-    await currentPage.close();
+    // بررسی تنظیمات برای بستن یا باز گذاشتن تب فعلی
+    if (!settings.keep_tabs_open) {
+      console.log(`[BotPage] keep_tabs_open is false. Closing current tab...`);
+      await currentPage.close().catch(() => {});
+    } else {
+      console.log(`[BotPage] keep_tabs_open is true. Leaving current tab open...`);
+    }
 
+    // در هر دو حالت، یک تب کاملاً جدید باز می‌شود
+    console.log(`[BotPage] Opening a new tab for new chat: ${url}`);
     const newPage = await context.newPage();
     await newPage.goto(url, { waitUntil: "networkidle", timeout: 60000 });
     
-    // Update reference
+    // آپدیت کردن رفرنس صفحه تا اکشن‌های بعدی روی این تب جدید اعمال شوند
     this.page = newPage;
   }
 }
