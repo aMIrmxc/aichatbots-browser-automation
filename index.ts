@@ -129,7 +129,7 @@ class UniversalBotEngine {
     }
   }
 
-  async runProvider(workflowName: string, providerName: string, steps: ActionStep[]): Promise<void> {
+async runProvider(workflowName: string, providerName: string, steps: ActionStep[]): Promise<void> {
     if (await this.isWorkflowComplete(workflowName, providerName)) {
       console.log(`[Engine] Skipping ${providerName}, workflow already completed`);
       return;
@@ -140,14 +140,46 @@ class UniversalBotEngine {
     }
 
     const providerConfig = await this.loadProviderConfig(providerName);
-    const page = await this.context.newPage();
+    
+    // متغیرهای مربوط به تب
+    let page: import('playwright').Page | null = null;
+    let isExistingTab = false;
+
+    // --- منطق جدید: جستجو در تب‌های باز در صورت فعال بودن تنظیمات ---
+    if (settings.use_existing_tabs) {
+      try {
+        const providerDomain = new URL(providerConfig.url).hostname.replace('www.', '');
+        const pages = this.context.pages(); // گرفتن تمام تب‌های باز
+        
+        for (const p of pages) {
+          if (p.url().includes(providerDomain)) {
+            page = p;
+            isExistingTab = true;
+            console.log(`[Engine] Found existing tab for ${providerName} (${p.url()})`);
+            
+            // آوردن تب به جلو (Focus)
+            await page.bringToFront();
+            break;
+          }
+        }
+      } catch (error) {
+        console.warn(`[Engine] Error parsing provider URL for ${providerName}. Falling back to new tab.`);
+      }
+    }
+
+    // اگر تبی پیدا نشد یا تنظیمات غیرفعال بود، تب جدید باز کن
+    if (!page) {
+      console.log(`[Engine] Opening new tab for ${providerName}`);
+      page = await this.context.newPage();
+      await page.goto(providerConfig.url, { waitUntil: 'domcontentloaded' });
+      console.log(`[Engine] Page loaded: ${providerConfig.url}`);
+    } else {
+      console.log(`[Engine] Using already open tab for ${providerName}, skipping navigation.`);
+    }
+
     let botPage: DynamicBotPage | null = null;
 
     try {
-      console.log(`[Engine] Opening new tab for ${providerName}`);
-      await page.goto(providerConfig.url, { waitUntil: 'domcontentloaded' });
-      console.log(`[Engine] Page loaded: ${providerConfig.url}`);
-
       botPage = new DynamicBotPage(page, providerConfig);
 
       for (const step of steps) {
@@ -159,14 +191,17 @@ class UniversalBotEngine {
       console.log(`[Engine] Completed provider: ${providerName}`);
 
     } finally {
-      // --- CHANGED: Handle tab closing based on keep_tabs_open setting ---
       if (!settings.keep_tabs_open) {
-        console.log(`[Engine] Closing tab for ${providerName}...`);
-        // Use botPage.page if available (because new_chat might have updated it), otherwise original page
-        if (botPage && botPage.page && !botPage.page.isClosed()) {
-          await botPage.page.close().catch(() => {});
-        } else if (!page.isClosed()) {
-          await page.close().catch(() => {});
+        // در صورتی که تب از قبل باز بوده (دستی باز کردید)، بهتر است آن را نبندیم
+        if (isExistingTab) {
+          console.log(`[Engine] Leaving tab open for ${providerName} because it was an existing manual tab.`);
+        } else {
+          console.log(`[Engine] Closing tab for ${providerName}...`);
+          if (botPage && botPage.page && !botPage.page.isClosed()) {
+            await botPage.page.close().catch(() => {});
+          } else if (page && !page.isClosed()) {
+            await page.close().catch(() => {});
+          }
         }
       } else {
         console.log(`[Engine] Leaving tab open for ${providerName} (keep_tabs_open is true)`);

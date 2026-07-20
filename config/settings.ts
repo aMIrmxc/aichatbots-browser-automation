@@ -1,25 +1,28 @@
 export interface Settings {
-  cdpPort: number;
   cdpEndpoint: string;
-  browserExecutablePath: string | null;
-  timeout: number;
-  navigationTimeout: number;
+  // browserExecutablePath: string | null;
   retryAttempts: number;
   retryDelay: number;
-  logLevel: string;
-  keep_tabs_open: boolean; // <-- NEW FEATURE
+  // logLevel: string;
+  keep_tabs_open: boolean; 
+  use_existing_tabs: boolean; 
+
 }
 
 const settings: Settings = {
-  cdpPort: 9222,
   cdpEndpoint: process.env.CDP_ENDPOINT || 'http://127.0.0.1:9222',
-  browserExecutablePath: process.env.BROWSER_PATH || null,
-  timeout: 30000,
-  navigationTimeout: 60000,
+  // browserExecutablePath: process.env.BROWSER_PATH || null,
+
   retryAttempts: 3,
   retryDelay: 5000,
-  logLevel: process.env.LOG_LEVEL || 'info',
-  keep_tabs_open: true // <-- Set to false if you want tabs to close automatically
+
+  // logLevel: process.env.LOG_LEVEL || 'info',
+  
+  keep_tabs_open: true , // <-- Set to false if you want tabs to close automatically
+
+
+  use_existing_tabs: true //   اگر true باشد، ابتدا بین تب‌های باز می‌گردد  اگر false باشد، همیشه تب جدید باز می‌کند
+
 };
 
 export default settings;
